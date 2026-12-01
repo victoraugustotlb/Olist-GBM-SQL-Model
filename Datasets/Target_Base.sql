@@ -1,3 +1,4 @@
+-- SQL File que cria a target para o treinamento do modelo
 WITH itens_por_pedido AS (
     SELECT
         order_id,

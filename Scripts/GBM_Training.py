@@ -6,7 +6,7 @@ import joblib
 import os
 from dotenv import load_dotenv
 
-# --- Configuração do limiar de decisão (ex.: 0.50, 0.30, 0.25 ou 0.20) ---
+# Configuração do limiar de decisão (ex.: 0.50, 0.30, 0.25 ou 0.20)
 LIMIAR_ESCOLHIDO = 0.30
 
 # 1. Conexão com o PostgreSQL e leitura da VIEW
@@ -38,6 +38,8 @@ for col in categoricas:
 corte = int(len(df) * 0.8)
 treino = df.iloc[:corte]
 teste = df.iloc[corte:]
+
+# Features do modelo 
 
 features = [
     "qtd_itens",

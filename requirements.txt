@@ -1,0 +1,6 @@
+lightgbm
+scikit-learn
+pandas
+psycopg[binary]
+joblib
+python-dotenv

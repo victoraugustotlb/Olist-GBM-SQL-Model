@@ -1,5 +1,4 @@
-DROP VIEW IF EXISTS vw_olist_treino;
-
+-- SQL File de criação da View
 CREATE OR REPLACE VIEW vw_olist_treino AS
 WITH itens_por_pedido AS (
     SELECT

@@ -12,7 +12,6 @@ features = artefato["features"]
 categoricas = artefato["categoricas"]
 limiar = artefato["limiar"]
 
-# 2. Lê dados para pontuar (exemplo: pegando os 20 pedidos mais recentes da view)
 load_dotenv()
 conninfo = (
     f"host={os.getenv('DB_HOST', '127.0.0.1')} "
@@ -22,6 +21,7 @@ conninfo = (
     f"password={os.getenv('DB_PASSWORD')}"
 )
 
+# 2. Lê dados para pontuar (exemplo: pegando os 20 pedidos mais recentes da view)
 with psycopg.connect(conninfo) as conn:
     df_novos = pd.read_sql(
         """
@@ -43,8 +43,8 @@ X_novos = df_novos[features]
 df_novos["prob_bad_review"] = modelo.predict_proba(X_novos)[:, 1].round(4)
 df_novos["alerta_risco"] = (df_novos["prob_bad_review"] >= limiar).astype(int)
 
-# 5. Exibe os resultados ordenados pelo maior risco
-# 5. Exibe e salva os resultados ordenados pelo maior risco
+
+# 5. Exibe e salva os resultados ordenados pelo maior risco em um arquivo CSV na própria pasta
 resultado = df_novos[
     [
         "order_id",

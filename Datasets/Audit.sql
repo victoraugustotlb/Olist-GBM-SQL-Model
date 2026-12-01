@@ -1,3 +1,4 @@
+-- SQL File de auditoria
 WITH avaliacao_por_pedido AS (
     SELECT
         order_id,
