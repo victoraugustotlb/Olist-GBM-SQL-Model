@@ -1,0 +1,26 @@
+# Ambientes virtuais Python
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Cache e arquivos compilados do Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Variáveis de ambiente e credenciais locais
+.env
+.env.
+
+# Dados brutos e artefatos gerados (opcional: remova se quiser versionar)
+*.csv
+*.joblib
+*.pkl
+alertas_risco.csv
+
+# Arquivos de sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
