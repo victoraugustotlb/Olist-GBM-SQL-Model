@@ -15,7 +15,6 @@ __pycache__/
 
 # Dados brutos e artefatos gerados (opcional: remova se quiser versionar)
 *.csv
-*.joblib
 *.pkl
 alertas_risco.csv
 
