@@ -11,13 +11,16 @@ Modelo que estima, logo após a entrega, a probabilidade de um pedido receber um
 | Modelo | LightGBM (classificação binária) |
 | Features | 31, calculadas na view `vw_olist_treino` |
 | ROC-AUC  | **0,7168** (baseline: 0,6790) |
+| Serviço | API REST com FastAPI (`/health` e `/prever`) |
 
-**Stack:** PostgreSQL, Python, LightGBM, scikit-learn, pandas, psycopg, joblib e python-dotenv.
+**Stack:** PostgreSQL, Python, LightGBM, scikit-learn, pandas, psycopg, joblib, python-dotenv, FastAPI, Pydantic e Uvicorn.
 
 ## Estrutura do projeto
 
 ```text
 .
+├── api/
+│   └── api.py              # API FastAPI para predição em tempo real
 ├── vw_olist_treino.sql     # View com a engenharia de features
 ├── GBM_Training.py         # Treino, avaliação e exportação do modelo
 ├── prever_pedidos.py       # Inferência em lote e exportação em CSV
@@ -27,7 +30,7 @@ Modelo que estima, logo após a entrega, a probabilidade de um pedido receber um
 └── README.md
 ```
 
-
+> A API carrega `modelo_olist_lgbm.joblib` da pasta raiz do projeto (um nível acima de `api/`), então o treino precisa ter sido executado antes.
 
 ## Como executar
 
@@ -109,6 +112,117 @@ python predict_orders.py
 
 Pontua os 20 pedidos mais recentes da view e salva `alertas_risco.csv`, ordenado pelo maior risco, com as colunas `order_id`, `categoria_principal`, `dias_diferenca_estimativa`, `prob_bad_review` e `alerta_risco`.
 
+### 6. Subir a API (opcional)
+
+Com o modelo treinado, inicie o servidor a partir da pasta raiz do projeto:
+
+```bash
+uvicorn api.api:app --reload
+```
+
+A API fica disponível em `http://127.0.0.1:8000`. A documentação interativa (Swagger UI) é gerada automaticamente em `http://127.0.0.1:8000/docs`.
+
+## API
+
+Serviço REST construído com **FastAPI** que expõe o modelo treinado para predição em tempo real, pedido a pedido. Ao iniciar, a API carrega uma única vez o artefato `modelo_olist_lgbm.joblib` (modelo, lista de features, colunas categóricas e limiar), o que evita reler o arquivo a cada requisição.
+
+A entrada é validada com **Pydantic**: se algum campo obrigatório estiver ausente ou com tipo errado, a API responde com erro `422` antes de chegar ao modelo.
+
+### Endpoints
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/health` | Verifica se a API está no ar e informa o limiar ativo |
+| `POST` | `/prever` | Recebe as features de um pedido e retorna a probabilidade de avaliação ruim |
+
+### `GET /health`
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+```json
+{
+  "status": "ok",
+  "limiar_ativo": 0.3
+}
+```
+
+### `POST /prever`
+
+Corpo da requisição: um JSON com as 31 features do pedido, as mesmas calculadas na view `vw_olist_treino` (veja [Engenharia de features](#engenharia-de-features)).
+
+| Tipo | Campos |
+|---|---|
+| Inteiros | `qtd_itens`, `qtd_vendedores_distintos`, `qtd_produtos_distintos`, `qtd_pedidos_anteriores_vendedor`, `qtd_pedidos_anteriores_categoria`, `atrasou_entrega`, `dia_semana_compra`, `hora_compra`, `mesmo_estado` |
+| Decimais | `valor_produtos`, `valor_frete`, `frete_medio_por_item`, `preco_medio_por_item`, `razao_frete_preco`, `peso_total_g`, `peso_medio_item_g`, `volume_total_cm3`, `volume_medio_item_cm3`, `dias_limite_envio_medio`, `horas_ate_aprovacao`, `dias_ate_transportadora`, `dias_transportadora_ate_cliente`, `dias_prazo_estimado`, `dias_ate_entrega`, `dias_diferenca_estimativa` |
+| Texto | `uf_cliente`, `uf_vendedor`, `categoria_principal` |
+| **Opcionais** (aceitam `null` ou podem ser omitidos) | `taxa_ruim_anterior_vendedor`, `taxa_atraso_anterior_vendedor`, `taxa_ruim_anterior_categoria` |
+
+Os campos opcionais existem porque vendedores e categorias novos ainda não têm histórico; nesses casos o modelo recebe o valor ausente, como no treino.
+
+**Exemplo de requisição:**
+
+```bash
+curl -X POST http://127.0.0.1:8000/prever \
+  -H "Content-Type: application/json" \
+  -d '{
+    "qtd_itens": 1,
+    "qtd_vendedores_distintos": 1,
+    "qtd_produtos_distintos": 1,
+    "valor_produtos": 89.90,
+    "valor_frete": 15.50,
+    "frete_medio_por_item": 15.50,
+    "preco_medio_por_item": 89.90,
+    "razao_frete_preco": 0.17,
+    "peso_total_g": 850,
+    "peso_medio_item_g": 850,
+    "volume_total_cm3": 4200,
+    "volume_medio_item_cm3": 4200,
+    "qtd_pedidos_anteriores_vendedor": 120,
+    "taxa_ruim_anterior_vendedor": 0.08,
+    "taxa_atraso_anterior_vendedor": 0.05,
+    "qtd_pedidos_anteriores_categoria": 5400,
+    "taxa_ruim_anterior_categoria": 0.10,
+    "dias_limite_envio_medio": 3,
+    "horas_ate_aprovacao": 2.5,
+    "dias_ate_transportadora": 2,
+    "dias_transportadora_ate_cliente": 9,
+    "dias_prazo_estimado": 18,
+    "dias_ate_entrega": 12,
+    "dias_diferenca_estimativa": -6,
+    "atrasou_entrega": 0,
+    "dia_semana_compra": 2,
+    "hora_compra": 14,
+    "mesmo_estado": 0,
+    "uf_cliente": "SP",
+    "uf_vendedor": "RJ",
+    "categoria_principal": "cama_mesa_banho"
+  }'
+```
+
+**Exemplo de resposta** (os valores são ilustrativos):
+
+```json
+{
+  "prob_bad_review": 0.0712,
+  "alerta_risco": 0,
+  "limiar_aplicado": 0.3
+}
+```
+
+| Campo | Descrição |
+|---|---|
+| `prob_bad_review` | Probabilidade (0 a 1) de o pedido receber `review_score <= 2`, arredondada em 4 casas |
+| `alerta_risco` | `1` se `prob_bad_review >= limiar`, caso contrário `0` |
+| `limiar_aplicado` | Limiar de decisão salvo no artefato do modelo (padrão: 0,30) |
+
+### Pré-processamento na API
+
+Para garantir o mesmo comportamento do treino, a API repete o tratamento feito em `GBM_Training.py`: as colunas categóricas (`uf_cliente`, `uf_vendedor` e `categoria_principal`) são convertidas para o tipo `category` e as colunas são entregues ao modelo na mesma ordem da lista `features` salva no artefato.
+
+O limiar de decisão não é fixo na API: ele vem do artefato. Para alterá-lo, mude `LIMIAR_ESCOLHIDO` em `GBM_Training.py`, treine novamente e reinicie a API.
+
 ## Engenharia de features
 
 | Grupo | Features |
@@ -129,8 +243,6 @@ As métricas históricas usam *window functions* ordenadas por data de compra (c
 ```sql
 ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
 ```
-
-
 
 ## Dados e validação
 
@@ -201,6 +313,3 @@ Para mudar o limiar, altere `LIMIAR_ESCOLHIDO` em `GBM_Training.py` e execute o 
 | 10 | `horas_ate_aprovacao` | 1.743,14 |
 | 11 | `qtd_pedidos_anteriores_categoria` | 1.402,83 |
 | 12 | `taxa_atraso_anterior_vendedor` | 1.145,87 |
-
-
-
